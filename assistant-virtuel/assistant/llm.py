@@ -147,6 +147,21 @@ class Brain:
         )
         return response_text(response)
 
+    # --- résumé du matin ---------------------------------------------------
+    def digest_points(self, overview: str) -> str:
+        system = self._system(
+            "Tu prépares le point du matin de ton utilisateur sur WhatsApp. À partir de la liste "
+            "d'emails ci-dessous, écris 2 à 4 puces courtes (« • ») : ce qu'il doit faire en "
+            "priorité aujourd'hui et les échéances ou risques à ne pas manquer. Pas de titre, "
+            "pas de répétition de la liste, mise en forme WhatsApp (*gras*). Si rien n'est "
+            "notable, réponds par une seule puce."
+        )
+        response = self._create(
+            model=self.model_triage, effort="low", max_tokens=2000, system=system,
+            messages=[{"role": "user", "content": overview}],
+        )
+        return response_text(response)
+
     # --- discussion libre avec outils -------------------------------------
     def chat(self, messages: list, tools: list, handlers: dict[str, ToolHandler],
              max_steps: int = 8) -> str:

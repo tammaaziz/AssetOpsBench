@@ -6,7 +6,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import commands, db as dbm
+from . import commands, db as dbm, digest
 from .gmail_client import sender_email
 from .llm import Brain, LLMRefusal, format_email
 from .skills import Registry, SkillContext
@@ -20,7 +20,8 @@ PREFIX = "🤖 "
 class Assistant:
     def __init__(self, *, db: dbm.Database, gmail, brain: Brain, channel,
                  gmail_query: str, max_per_cycle: int = 10, timezone: str = "UTC",
-                 skills: list[str] | None = None):
+                 skills: list[str] | None = None,
+                 schedule: digest.Schedule | None = None):
         self.db = db
         self.gmail = gmail
         self.brain = brain
@@ -28,6 +29,7 @@ class Assistant:
         self.gmail_query = gmail_query
         self.max_per_cycle = max_per_cycle
         self.tz = ZoneInfo(timezone)
+        self.schedule = schedule or digest.Schedule(None, frozenset())
         self.registry = Registry.load(SkillContext(db=db, assistant=self), skills)
 
     # --- utilitaires ------------------------------------------------------
@@ -181,15 +183,24 @@ class Assistant:
         lines = [f"• *#{p.id}* {p.from_addr} — {p.subject}" for p in pending]
         self.say("📝 *Brouillons en attente :*\n" + "\n".join(lines))
 
-    def digest(self) -> None:
-        emails = [e for e in self.db.list_emails(limit=15) if e.status != dbm.SKIPPED]
-        if not emails:
-            self.say("Aucun email reçu depuis mon démarrage.")
-            return
-        icons = {dbm.PENDING: "📝", dbm.SENT: "✅", dbm.IGNORED: "🚫", dbm.INFO: "ℹ️"}
-        lines = [f"{icons.get(e.status, '•')} *#{e.id}* {sender_email(e.from_addr)} — "
-                 f"{e.summary or e.subject}" for e in emails]
-        self.say("📬 *Derniers emails :*\n" + "\n".join(lines))
+    # --- résumé du matin ---------------------------------------------------
+    def digest(self, now_utc: datetime | None = None, *, automatic: bool = False) -> None:
+        now_utc = now_utc or digest.utc_now()
+        since = digest.window_start(self.db.get_kv("last_digest_at"), now_utc)
+        title = ("☀️ *Bonjour ! Ton point du matin*" if automatic
+                 else "📋 *Le point depuis le dernier résumé*")
+        self.say(digest.build(self.db, self.brain, since=since, now_utc=now_utc, title=title))
+        if automatic:
+            self.db.set_kv("last_digest_at", now_utc.isoformat(timespec="seconds"))
+            self.db.set_kv("last_digest_date", now_utc.astimezone(self.tz).date().isoformat())
+
+    def maybe_send_digest(self, now_utc: datetime | None = None) -> bool:
+        """Envoie le résumé du matin s'il est l'heure et qu'il n'a pas encore été envoyé."""
+        now_utc = now_utc or digest.utc_now()
+        if not self.schedule.is_due(now_utc.astimezone(self.tz), self.db.get_kv("last_digest_date")):
+            return False
+        self.digest(now_utc, automatic=True)
+        return True
 
     # --- messages de l'utilisateur ----------------------------------------
     def handle_message(self, text: str) -> None:

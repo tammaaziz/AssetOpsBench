@@ -38,6 +38,8 @@ class Config:
     db_path: str
     profile_file: str
     timezone: str
+    digest_time: str
+    digest_days: str
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -59,6 +61,8 @@ class Config:
             db_path=env("DB_PATH", "data/assistant.db"),
             profile_file=env("PROFILE_FILE", "data/profil.md"),
             timezone=env("TIMEZONE", "Africa/Casablanca"),
+            digest_time=env("DIGEST_TIME", "08:00"),
+            digest_days=env("DIGEST_DAYS", "lun-ven"),
         )
 
     def load_profile(self) -> str:

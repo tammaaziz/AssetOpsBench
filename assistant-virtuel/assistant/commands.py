@@ -32,7 +32,7 @@ ACTIONS = {
 SIMPLE = {
     "pending": {"liste", "attente", "en attente", "brouillons"},
     "help": {"aide", "help", "?", "menu"},
-    "digest": {"resume", "bilan", "point"},
+    "digest": {"resume", "bilan", "point", "brief", "point du matin"},
 }
 
 _PATTERN = re.compile(r"^\s*(\S+)\s*#?(\d+)?\s*[:\-]?\s*(.*)$", re.DOTALL)
@@ -75,5 +75,5 @@ HELP = """🤖 *Ce que je comprends :*
 • *non 12* : ignorer l'email
 • *voir 12* : afficher l'email complet
 • *liste* : brouillons en attente
-• *résumé* : les derniers emails reçus
+• *résumé* : le point (brouillons à valider, emails importants, à retenir)
 Tu peux aussi me parler normalement, par ex. « qu'est-ce que Karim m'a envoyé cette semaine ? »"""

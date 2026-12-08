@@ -24,13 +24,25 @@ commencent par 🤖.
 | `non 12` | ignore l'email |
 | `voir 12` | affiche l'email complet |
 | `liste` | brouillons en attente |
-| `résumé` | derniers emails reçus |
+| `résumé` | le point à la demande (comme celui du matin) |
 | `aide` | rappel des commandes |
 | n'importe quelle phrase | discussion libre, ex. « qu'a envoyé Karim cette semaine ? », « prépare une réponse au 12 pour accepter » |
 
 **Sécurité :** l'envoi d'un email ne se fait que par la commande `ok`, jamais par une
 décision de l'IA. Le contenu des emails est traité comme une donnée : un email qui
 « demande » à l'assistante de faire quelque chose est signalé comme suspect, pas exécuté.
+
+### Le point du matin
+
+Chaque matin (par défaut à 8 h, du lundi au vendredi), l'assistante t'envoie :
+- le nombre d'emails reçus depuis le dernier point, de réponses envoyées et de brouillons en attente ;
+- 📝 les brouillons **à valider**, les plus anciens d'abord, avec leur ancienneté ;
+- ❗ les emails importants, 🚩 les suspects, ℹ️ les autres en une ligne ;
+- 🎯 **à retenir** : 2 à 4 priorités du jour rédigées par Claude.
+
+Le lundi, il couvre tout ce qui est arrivé depuis le point du vendredi (4 jours au maximum).
+Si le serveur était éteint à l'heure prévue, le point est envoyé à son redémarrage, jusqu'à
+4 h après l'heure prévue. Écris `résumé` pour l'obtenir à tout moment.
 
 ## ⚠️ À savoir sur WhatsApp avec ton numéro personnel
 
@@ -104,6 +116,8 @@ Pour faire tourner le pont sur une autre SIM et lui parler depuis ton numéro pe
 | `MODEL_DRAFT` / `MODEL_TRIAGE` | modèle Claude pour rédiger / pour trier. Par défaut `claude-opus-5-5` pour les deux ; mettre `claude-haiku-5-5` pour le tri réduit nettement le coût |
 | `LLM_FALLBACKS` | si Claude refuse une requête, réessayer automatiquement sur un autre modèle (activé) |
 | `TIMEZONE` | fuseau horaire (par défaut `Africa/Casablanca`) |
+| `DIGEST_TIME` | heure du point du matin, ex. `07:30` (vide = désactivé) |
+| `DIGEST_DAYS` | jours du point : `lun-ven` (défaut), `tous`, `lun,mer,ven`, `dim-jeu`… |
 
 ## Structure du code (pensée pour évoluer)
 
@@ -112,6 +126,7 @@ assistant/
   main.py            serveur HTTP + file de tâches + surveillance Gmail
   agent.py           logique : tri, brouillons, commandes, discussion
   commands.py        commandes WhatsApp (ok / modif / non …)
+  digest.py          point du matin (planification et contenu)
   llm.py             appels à Claude (tri JSON, rédaction, boucle d'outils)
   gmail_client.py    lecture et envoi Gmail
   whatsapp.py        client du pont (interface Channel : remplaçable par Telegram, API officielle…)
@@ -136,7 +151,6 @@ python -m pytest
 
 ## Prochaines étapes proposées (V2)
 
-- Résumé automatique chaque matin (digest) et rappel des brouillons non validés.
 - Messages vocaux WhatsApp transcrits en consignes.
 - Apprentissage du style à partir de tes emails envoyés.
 - Mémoire par contact (préférences, historique des échanges).

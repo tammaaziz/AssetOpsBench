@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from .agent import Assistant
 from .config import Config
 from .db import Database
+from .digest import Schedule
 from .gmail_client import GmailClient
 from .llm import Brain
 from .whatsapp import WhatsAppBridge
@@ -45,7 +46,8 @@ def worker() -> None:
 
 def poller(assistant: Assistant) -> None:
     while True:
-        jobs.put(assistant.poll_once)
+        jobs.put(assistant.poll_once)          # d'abord les derniers emails…
+        jobs.put(assistant.maybe_send_digest)  # …puis le résumé du matin si c'est l'heure
         time.sleep(cfg.poll_seconds)
 
 
@@ -63,6 +65,7 @@ async def lifespan(app: FastAPI):
         gmail_query=cfg.gmail_query,
         max_per_cycle=cfg.max_emails_per_cycle,
         timezone=cfg.timezone,
+        schedule=Schedule.parse(cfg.digest_time, cfg.digest_days),
     )
     state["assistant"] = assistant
     threading.Thread(target=worker, daemon=True, name="worker").start()

@@ -50,6 +50,10 @@ class FakeBrain:
         self.drafts += 1
         return f"Brouillon {self.drafts}" + (f" ({instructions})" if instructions else "")
 
+    def digest_points(self, overview):
+        self.overviews = getattr(self, "overviews", []) + [overview]
+        return "• Valider le devis de Karim"
+
     def chat(self, messages, tools, handlers):
         self.chats.append(messages)
         return "Réponse libre"
@@ -63,10 +67,10 @@ class FakeChannel:
         self.messages.append(text)
 
 
-def make(triage=None):
+def make(triage=None, schedule=None, tz="UTC"):
     gmail, brain, channel = FakeGmail(), FakeBrain(triage), FakeChannel()
     a = Assistant(db=dbm.Database(":memory:"), gmail=gmail, brain=brain, channel=channel,
-                  gmail_query="q")
+                  gmail_query="q", timezone=tz, schedule=schedule)
     return a, gmail, brain, channel
 
 
@@ -256,3 +260,61 @@ def test_split_message():
     parts = split_message(text, size=1000)
     assert all(len(p) <= 1000 for p in parts)
     assert "".join(parts).replace("\n", "") == text.replace("\n", "")
+
+
+# --- point du matin ---------------------------------------------------------
+from datetime import datetime, timedelta, timezone as tzmod  # noqa: E402
+
+from assistant import digest  # noqa: E402
+
+
+def test_parse_days():
+    assert digest.parse_days("lun-ven") == {1, 2, 3, 4, 5}
+    assert digest.parse_days("tous") == set(range(1, 8))
+    assert digest.parse_days("lun,mer,ven") == {1, 3, 5}
+    assert digest.parse_days("dim-jeu") == {7, 1, 2, 3, 4}
+    assert digest.parse_days("1-3") == {1, 2, 3}
+    with pytest.raises(ValueError):
+        digest.parse_days("xyz")
+
+
+def test_schedule_is_due():
+    sched = digest.Schedule.parse("08:00", "lun-ven")
+    tz = tzmod(timedelta(hours=1))
+    mon = lambda h, m=0: datetime(2026, 12, 7, h, m, tzinfo=tz)  # lundi
+    assert not sched.is_due(mon(7, 59), None)
+    assert sched.is_due(mon(8, 0), None)
+    assert sched.is_due(mon(11, 30), None)          # rattrapage après redémarrage
+    assert not sched.is_due(mon(12, 30), None)      # trop tard
+    assert not sched.is_due(mon(9), "2026-12-07")   # déjà envoyé aujourd'hui
+    assert not sched.is_due(datetime(2026, 12, 12, 9, tzinfo=tz), None)  # samedi
+    assert not digest.Schedule.parse("", "tous").is_due(mon(9), None)    # désactivé
+
+
+def test_morning_digest_sent_once_with_pending_and_key_points():
+    a, gmail, brain, channel = make(schedule=digest.Schedule.parse("08:00", "lun-ven"))
+    a.poll_once()
+    gmail.add("d1", subject="Devis Wi-Fi")
+    a.poll_once()
+    a.db._conn.execute("UPDATE emails SET created_at = '2026-12-06T18:00:00+00:00' WHERE id = 1")
+    now = datetime(2026, 12, 7, 8, 5, tzinfo=tzmod.utc)  # lundi 8 h 05
+    assert a.maybe_send_digest(now - timedelta(minutes=10)) is False
+    assert a.maybe_send_digest(now) is True
+    msg = channel.messages[-1]
+    assert "Ton point du matin" in msg and "À valider" in msg and "*#1*" in msg
+    assert "Valider le devis de Karim" in msg and "1 email(s) reçu(s)" in msg
+    assert a.maybe_send_digest(now + timedelta(minutes=1)) is False  # une seule fois
+
+
+def test_digest_window_starts_at_previous_digest():
+    a, gmail, _, channel = make(schedule=digest.Schedule.parse("08:00", "tous"))
+    a.poll_once()
+    gmail.add("e1")
+    a.poll_once()
+    a.handle_message("non 1")
+    first = datetime.now(tzmod.utc)
+    a.digest(first, automatic=True)
+    a.handle_message("résumé")  # à la demande : rien de neuf depuis le point
+    assert "0 email(s) reçu(s)" in channel.messages[-1]
+    assert "Rien de nouveau" in channel.messages[-1]
+    assert a.db.get_kv("last_digest_at") == first.isoformat(timespec="seconds")

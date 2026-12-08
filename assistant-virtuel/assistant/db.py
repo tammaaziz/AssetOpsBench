@@ -136,6 +136,15 @@ class Database:
             rows = self._conn.execute(query, (*params, limit)).fetchall()
         return [Email(**dict(r)) for r in rows]
 
+    def emails_since(self, since_iso: str) -> list[Email]:
+        """Emails reçus (hors historique ignoré) depuis la date donnée, plus anciens d'abord."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM emails WHERE status != ? AND created_at > ? ORDER BY id",
+                (SKIPPED, since_iso),
+            ).fetchall()
+        return [Email(**dict(r)) for r in rows]
+
     def search_emails(self, text: str, limit: int = 10) -> list[Email]:
         like = f"%{text}%"
         with self._lock:
