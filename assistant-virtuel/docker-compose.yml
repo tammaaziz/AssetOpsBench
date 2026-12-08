@@ -1,0 +1,19 @@
+services:
+  assistant:
+    build: .
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    depends_on: [whatsapp-bridge]
+
+  whatsapp-bridge:
+    build: ./whatsapp-bridge
+    environment:
+      BRIDGE_TOKEN: ${BRIDGE_TOKEN}
+      CORE_URL: http://assistant:8000
+      AUTH_DIR: /app/auth
+      # OWNER_NUMBER: "212600000000"   # seulement si le pont tourne sur un 2e numéro
+    volumes:
+      - ./whatsapp-bridge/auth:/app/auth
+    restart: unless-stopped
